@@ -39,6 +39,25 @@ MSYS_NO_PATHCONV=1 docker compose exec -e SILVER_PATH=s3a://silver/releves_facti
 
 Sur le jeu de test (60 foyers, 60 jours) : `Gold écrit : 3600 lignes`, 48 relevés par foyer et par jour.
 
+## Job `kmeans_profils.py`
+
+Lit la table Silver et décrit chaque foyer par sa courbe moyenne sur 24 heures, ramenée à des parts de sa
+consommation journalière (on compare la forme, pas le volume). KMeans regroupe ensuite les foyers en `KMEANS_K`
+profils (4 par défaut) ; le score silhouette est affiché pour k de 2 à 7. Les profils sont numérotés par heure
+de pic croissante. Écrit `profils_foyers` (profil de chaque foyer) et `profils_courbes` (courbe en kWh de chaque
+profil), et ajoute le score silhouette dans `metriques_modeles`. S'arrête en erreur si Silver est introuvable
+ou vide, ou s'il y a moins de foyers que de profils.
+
+```powershell
+docker compose exec -e SILVER_PATH=s3a://silver/releves_factice spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /jobs/kmeans_profils.py
+```
+
+```bash
+MSYS_NO_PATHCONV=1 docker compose exec -e SILVER_PATH=s3a://silver/releves_factice spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /jobs/kmeans_profils.py
+```
+
+Sur le jeu de test : meilleur score silhouette à k=4 (environ 0,98), 4 profils de 15 foyers.
+
 ## Variables d'environnement
 
 | Variable | Rôle | Défaut |
@@ -48,6 +67,7 @@ Sur le jeu de test (60 foyers, 60 jours) : `Gold écrit : 3600 lignes`, 48 relev
 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | accès MinIO (S3A) | `minioadmin` / `minioadmin123` |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | accès PostgreSQL (JDBC) | `postgres` / `postgres` |
 | `KAFKA_TOPIC` | topic des relevés | `releves_compteurs` |
+| `KMEANS_K` | nombre de profils de `kmeans_profils.py` | `4` |
 
 Les identifiants viennent du `.env`. `SILVER_PATH` et `GOLD_PATH` ne servent que pour les tests.
 
