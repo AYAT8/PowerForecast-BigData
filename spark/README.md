@@ -22,10 +22,29 @@ MSYS_NO_PATHCONV=1 docker compose exec spark-master /opt/spark/bin/spark-submit 
 
 Pour tester sans toucher aux vraies données, ajouter par exemple `-e SILVER_PATH=s3a://silver/releves_test` après `exec`.
 
+## Option `--date` (lancement quotidien)
+
+Les trois jobs acceptent `--date AAAA-MM-JJ`, placé après le nom du script. Sans l'option, ils traitent tout
+l'historique, comme avant. Ils affichent toujours en première ligne la date utilisée. Une date invalide arrête
+le job avec le code 1, avant toute écriture.
+
+| Job | Avec `--date J` |
+|---|---|
+| `silver_to_gold.py` | recalcule seulement le jour J et remplace ce jour dans le Gold (Parquet et PostgreSQL), sans doublon ; erreur si la Silver n'a rien ce jour-là |
+| `kmeans_profils.py` | n'utilise que les relevés jusqu'à J inclus |
+| `gbt_prevision.py` | J devient le dernier jour connu : test sur les `TEST_DAYS` jours qui finissent à J, prévision pour J+1 ; erreur si le Gold n'a pas J |
+
+```bash
+MSYS_NO_PATHCONV=1 docker compose exec spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /jobs/silver_to_gold.py --date 2012-11-15
+```
+
+Le Gold Parquet est partitionné par date (`date=AAAA-MM-JJ/`). Un Gold à l'ancien format (sans dossiers par date)
+est refusé par `--date` : il suffit de relancer une fois `silver_to_gold.py` sans option.
+
 ## Job `silver_to_gold.py`
 
 Lit la table Hudi Silver (`SILVER_PATH`) et calcule, par foyer, quartier et jour, la consommation totale,
-le pic sur une demi-heure et le nombre de relevés. Écrit le résultat en Parquet (`GOLD_PATH`) et remplace
+le pic sur une demi-heure et le nombre de relevés. Écrit le résultat en Parquet partitionné par date (`GOLD_PATH`) et remplace
 le contenu de la table PostgreSQL `gold_conso_foyer_jour`. Un quartier manquant devient `inconnu`.
 Si Silver est introuvable ou vide, le job s'arrête en erreur.
 

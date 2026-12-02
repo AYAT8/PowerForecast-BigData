@@ -1,13 +1,14 @@
 """E3 - KMeans : regroupe les foyers par profil horaire de consommation (24 valeurs par foyer)."""
 import os
 import sys
-from pyspark.sql.functions import hour, avg, col, current_timestamp
+from pyspark.sql.functions import hour, avg, col, current_timestamp, lit, max as smax
 from pyspark.ml.feature import VectorAssembler, StandardScaler
 from pyspark.ml.clustering import KMeans
 from pyspark.ml.evaluation import ClusteringEvaluator
-from common import get_spark, SILVER_PATH, JDBC_URL, JDBC_PROPS
+from common import get_spark, date_demandee, SILVER_PATH, JDBC_URL, JDBC_PROPS
 
 K = int(os.getenv("KMEANS_K", "4"))
+jour = date_demandee("kmeans_profils")
 spark = get_spark("kmeans_profils", cores=2, memory="1g")
 
 
@@ -24,8 +25,13 @@ hoodie = spark._jvm.org.apache.hadoop.fs.Path(SILVER_PATH.rstrip("/") + "/.hoodi
 if not hoodie.getFileSystem(spark._jsc.hadoopConfiguration()).exists(hoodie):
     arreter(f"table Silver introuvable à {SILVER_PATH} (lancer bronze_to_silver.py d'abord)")
 silver = spark.read.format("hudi").load(SILVER_PATH)
+if jour is not None:
+    # Jamais de relevé postérieur à la date traitée
+    silver = silver.filter(col("date") <= lit(str(jour)))
 if silver.isEmpty():
-    arreter(f"table Silver vide à {SILVER_PATH}")
+    arreter(f"table Silver vide à {SILVER_PATH}" + (f" jusqu'au {jour}" if jour else ""))
+nb_jours = silver.select("date").distinct().count()
+print(f"Silver lue : {nb_jours} jours, jusqu'au {silver.agg(smax('date')).first()[0]}")
 
 heures = [str(h) for h in range(24)]
 horaire = (silver.withColumn("h", hour("ts")).groupBy("household_id")
