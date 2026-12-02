@@ -58,6 +58,26 @@ MSYS_NO_PATHCONV=1 docker compose exec -e SILVER_PATH=s3a://silver/releves_facti
 
 Sur le jeu de test : meilleur score silhouette à k=4 (environ 0,98), 4 profils de 15 foyers.
 
+## Job `gbt_prevision.py`
+
+Lit le Gold (`GOLD_PATH`) et prévoit la consommation journalière de chaque foyer avec un GBTRegressor, à partir
+de J-1, J-7, la moyenne des 7 jours précédents, le jour de la semaine et le mois. Les `TEST_DAYS` derniers jours
+servent de test (7 par défaut), les précédents à l'entraînement. Le modèle est comparé à la référence J-7 (même
+jour la semaine précédente). Remplace `previsions_conso` (jours de test, plus le lendemain du dernier jour connu
+avec `conso_reelle` vide) et ajoute RMSE et MAE des deux (`GBT`, `reference_J-7`) dans `metriques_modeles`.
+S'arrête en erreur si le Gold est introuvable ou vide, si aucun foyer n'a 8 jours consécutifs, ou si `TEST_DAYS`
+ne laisse aucun jour pour l'entraînement.
+
+```powershell
+docker compose exec -e GOLD_PATH=s3a://gold/conso_foyer_jour_factice spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /jobs/gbt_prevision.py
+```
+
+```bash
+MSYS_NO_PATHCONV=1 docker compose exec -e GOLD_PATH=s3a://gold/conso_foyer_jour_factice spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /jobs/gbt_prevision.py
+```
+
+Sur le jeu de test : 480 lignes (60 foyers × 7 jours + 60 pour le lendemain), GBT et J-7 proches (MAE ≈ 0,23 kWh).
+
 ## Variables d'environnement
 
 | Variable | Rôle | Défaut |
@@ -68,6 +88,7 @@ Sur le jeu de test : meilleur score silhouette à k=4 (environ 0,98), 4 profils 
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | accès PostgreSQL (JDBC) | `postgres` / `postgres` |
 | `KAFKA_TOPIC` | topic des relevés | `releves_compteurs` |
 | `KMEANS_K` | nombre de profils de `kmeans_profils.py` | `4` |
+| `TEST_DAYS` | nombre de derniers jours en test dans `gbt_prevision.py` | `7` |
 
 Les identifiants viennent du `.env`. `SILVER_PATH` et `GOLD_PATH` ne servent que pour les tests.
 
