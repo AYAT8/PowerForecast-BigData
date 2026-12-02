@@ -1,5 +1,8 @@
 """Configuration Spark commune à tous les jobs (chemins, session, options Hudi)."""
+import argparse
 import os
+import sys
+from datetime import datetime
 from pyspark.sql import SparkSession
 
 # SILVER_PATH et GOLD_PATH peuvent être surchargés (docker compose exec -e ...)
@@ -13,6 +16,23 @@ JDBC_PROPS = {"user": os.getenv("POSTGRES_USER", "postgres"),
               "password": os.getenv("POSTGRES_PASSWORD", "postgres"),
               "driver": "org.postgresql.Driver"}
 TOPIC = os.getenv("KAFKA_TOPIC", "releves_compteurs")
+
+
+def date_demandee(job: str):
+    """Lit l'option --date AAAA-MM-JJ (date du DAG). None = tout l'historique."""
+    parser = argparse.ArgumentParser(prog=job)
+    parser.add_argument("--date", help="jour traité, au format AAAA-MM-JJ (défaut : tout l'historique)")
+    texte = parser.parse_args().date
+    if texte is None:
+        print("Date utilisée : tout l'historique")
+        return None
+    try:
+        jour = datetime.strptime(texte, "%Y-%m-%d").date()
+    except ValueError:
+        print(f"ERREUR {job} : date invalide « {texte} », format attendu AAAA-MM-JJ", file=sys.stderr)
+        sys.exit(1)
+    print(f"Date utilisée : {jour}")
+    return jour
 
 
 def get_spark(app_name: str, cores: int = 2, memory: str = "1g") -> SparkSession:

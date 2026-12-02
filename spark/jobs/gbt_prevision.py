@@ -9,7 +9,7 @@ from pyspark.sql.utils import AnalysisException
 from pyspark.ml.feature import VectorAssembler
 from pyspark.ml.regression import GBTRegressor
 from pyspark.ml.evaluation import RegressionEvaluator
-from common import get_spark, GOLD_PATH, JDBC_URL, JDBC_PROPS
+from common import get_spark, date_demandee, GOLD_PATH, JDBC_URL, JDBC_PROPS
 
 TEST_DAYS = int(os.getenv("TEST_DAYS", "7"))
 MAX_ITER = 30
@@ -17,6 +17,7 @@ MAX_DEPTH = 4
 SEED = 42
 FEATURES = ["conso_j1", "conso_j7", "moy_7j", "jour_sem", "mois"]
 
+jour = date_demandee("gbt_prevision")
 spark = get_spark("gbt_prevision", cores=2, memory="1g")
 
 
@@ -38,6 +39,11 @@ except AnalysisException:
     arreter(f"Gold illisible ou vide à {GOLD_PATH}")
 if gold.isEmpty():
     arreter(f"Gold vide à {GOLD_PATH}")
+if jour is not None:
+    # Le jour traité devient le dernier jour connu : rien de postérieur n'entre dans les features ni l'entraînement
+    gold = gold.filter(col("date") <= lit(str(jour)))
+    if gold.filter(col("date") == lit(str(jour))).isEmpty():
+        arreter(f"aucune donnée Gold le {jour} (lancer silver_to_gold.py --date {jour} d'abord)")
 
 # Une ligne par foyer et par jour, plus une ligne sans conso pour le lendemain du dernier jour connu
 jours = gold.groupBy("household_id", "date").agg(smax("conso_kwh").alias("conso_kwh"))
