@@ -6,8 +6,11 @@ __pycache__/
 .vscode/
 .DS_Store
 
-# Ignorer tout le dossier data
-data/
+# Ignorer tous les fichiers du dossier data
+data/*
+
+!data/echantillon.csv
+!data/READNE.md
 
 # Ignorer les fichiers Parquet
 *.parquet
