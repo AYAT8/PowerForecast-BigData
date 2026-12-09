@@ -5,8 +5,12 @@ __pycache__/
 .idea/
 .vscode/
 .DS_Store
-# données volumineuses : seul l'échantillon est versionné
+
+# Ignorer tous les fichiers du dossier data
 data/*
+
 !data/echantillon.csv
-!data/README.md
+!data/READNE.md
+
+# Ignorer les fichiers Parquet
 *.parquet
