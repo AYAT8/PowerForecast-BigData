@@ -1,4 +1,6 @@
 """E2 - Streaming : topic Kafka -> zone Bronze (données brutes, jamais modifiées)."""
+import os
+
 from common import get_spark, BRONZE_PATH, CHECKPOINT_BRONZE, TOPIC
 
 spark = get_spark("kafka_to_bronze", cores=1, memory="512m")
@@ -6,7 +8,7 @@ spark = get_spark("kafka_to_bronze", cores=1, memory="512m")
 raw = (
     spark.readStream
     .format("kafka")
-    .option("kafka.bootstrap.servers", "kafka:9092")
+    .option("kafka.bootstrap.servers", os.getenv("KAFKA_BOOTSTRAP", "kafka:9092"))
     .option("subscribe", TOPIC)
     .option("startingOffsets", "earliest")
     .load()
