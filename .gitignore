@@ -10,7 +10,7 @@ __pycache__/
 data/*
 
 !data/echantillon.csv
-!data/READNE.md
+!data/README.md
 
 # Ignorer les fichiers Parquet
 *.parquet

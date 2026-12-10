@@ -1,10 +1,10 @@
-﻿
-# PrÃ©vision de la consommation Ã©lectrique
 
-Projet Big Data (module Big Data, filiÃ¨re ADIA) : **Sources â†’ Kafka â†’ Data Lake Bronze â†’ Lakehouse Hudi Silver/Gold â†’ Spark â†’ Dashboard Superset**, orchestrÃ© par **Airflow** et dÃ©ployÃ© avec **Docker Compose**.
+# Prévision de la consommation électrique
+
+Projet Big Data (module Big Data, filière ADIA) : **Sources → Kafka → Data Lake Bronze → Lakehouse Hudi Silver/Gold → Spark → Dashboard Superset**, orchestré par **Airflow** et déployé avec **Docker Compose**.
 
 Objectifs :
-- PrÃ©voir la consommation Ã©lectrique avec GBTRegressor.
+- Prévoir la consommation électrique avec GBTRegressor.
 - Regrouper les clients selon leurs profils de consommation avec KMeans.
 
 ## 1. Lancer toute la plateforme
@@ -15,34 +15,34 @@ docker compose up -d --build
 docker compose ps
 ```
 
-PrÃ©voir au moins **8 Go de RAM** allouÃ©s Ã  Docker.
+Prévoir au moins **8 Go de RAM** alloués à Docker.
 
-La premiÃ¨re construction peut prendre plusieurs minutes en raison du tÃ©lÃ©chargement des images et des dÃ©pendances.
+La première construction peut prendre plusieurs minutes en raison du téléchargement des images et des dépendances.
 
 | Service | URL | Identifiants |
 |---|---|---|
 | MinIO | http://localhost:9001 | `.env` |
-| Spark Master | http://localhost:8080 (ou `SPARK_UI_PORT`) | â€” |
+| Spark Master | http://localhost:8080 (ou `SPARK_UI_PORT`) | — |
 | Airflow | http://localhost:8081 | `.env` |
 | Superset | http://localhost:8088 | `.env` |
 | PostgreSQL | localhost:5432 (base `conso`) | `.env` |
-| Kafka depuis le PC | localhost:29092 | â€” |
+| Kafka depuis le PC | localhost:29092 | — |
 
-Si un port est dÃ©jÃ  utilisÃ©, modifier la variable correspondante dans `.env`.
+Si un port est déjà utilisé, modifier la variable correspondante dans `.env`.
 
-## 2. E1 â€” Sources et ingestion Kafka
+## 2. E1 — Sources et ingestion Kafka
 
-### 2.1 Sources de donnÃ©es
+### 2.1 Sources de données
 
-Les donnÃ©es de consommation proviennent du dataset London
+Les données de consommation proviennent du dataset London
 Smart Meter.
 
-Deux sources sont utilisÃ©es :
+Deux sources sont utilisées :
 
-- `data/Small LCL Data/` : fichiers CSV contenant les relevÃ©s de consommation.
-- `data/informations_households.csv` : mÃ©tadonnÃ©es des foyers.
+- `data/Small LCL Data/` : fichiers CSV contenant les relevés de consommation.
+- `data/informations_households.csv` : métadonnées des foyers.
 
-Les fichiers de relevÃ©s sont nommÃ©s selon le format :
+Les fichiers de relevés sont nommés selon le format :
 
 `LCL-June2015v2_*.csv`
 
@@ -51,36 +51,36 @@ Les colonnes originales des fichiers de consommation sont :
 | Colonne | Description |
 |---|---|
 | `LCLid` | Identifiant du foyer |
-| `DateTime` | Date et heure du relevÃ© |
-| `KWH/hh (per half hour)` | Consommation Ã©lectrique par demi-heure |
+| `DateTime` | Date et heure du relevé |
+| `KWH/hh (per half hour)` | Consommation électrique par demi-heure |
 
-Le fichier de mÃ©tadonnÃ©es contient notamment :
+Le fichier de métadonnées contient notamment :
 
 - `LCLid`
 - `Acorn_grouped`
 
-La colonne `Acorn_grouped` est utilisÃ©e comme valeur de `quartier`.
+La colonne `Acorn_grouped` est utilisée comme valeur de `quartier`.
 
-### 2.2 PrÃ©paration et Ã©chantillonnage
+### 2.2 Préparation et échantillonnage
 
-Le script `scripts/make_sample.py` prÃ©pare les donnÃ©es avant leur ingestion dans Kafka.
+Le script `scripts/make_sample.py` prépare les données avant leur ingestion dans Kafka.
 
 Il permet de :
 
-- SÃ©lectionner alÃ©atoirement un nombre de foyers.
-- Conserver tous les relevÃ©s des foyers sÃ©lectionnÃ©s.
-- Utiliser une graine alÃ©atoire pour reproduire la sÃ©lection.
-- Associer les mÃ©tadonnÃ©es aux relevÃ©s.
-- Ã‰liminer les doublons sur `(household_id, ts)`.
-- Trier globalement les relevÃ©s par date et heure.
+- Sélectionner aléatoirement un nombre de foyers.
+- Conserver tous les relevés des foyers sélectionnés.
+- Utiliser une graine aléatoire pour reproduire la sélection.
+- Associer les métadonnées aux relevés.
+- Éliminer les doublons sur `(household_id, ts)`.
+- Trier globalement les relevés par date et heure.
 
-Pour sÃ©lectionner 200 foyers avec la seed 42 :
+Pour sélectionner 200 foyers avec la seed 42 :
 
 ```powershell
 python scripts/make_sample.py --n 200 --seed 42
 ```
 
-Le fichier gÃ©nÃ©rÃ© est :
+Le fichier généré est :
 
 `data/dataset_sample.csv`
 
@@ -90,18 +90,18 @@ Pour traiter tous les foyers :
 python scripts/make_sample.py --full
 ```
 
-Le mode complet est destinÃ© aux traitements adaptÃ©s Ã  la capacitÃ© disponible. Pour les tests et les dÃ©monstrations, l'Ã©chantillon de 200 foyers est privilÃ©giÃ©.
+Le mode complet est destiné aux traitements adaptés à la capacité disponible. Pour les tests et les démonstrations, l'échantillon de 200 foyers est privilégié.
 
-### 2.3 Format du dataset prÃ©parÃ©
+### 2.3 Format du dataset préparé
 
 Le fichier `dataset_sample.csv` contient quatre colonnes :
 
 | Colonne | Description |
 |---|---|
 | `household_id` | Identifiant du foyer |
-| `ts` | Date et heure du relevÃ© |
-| `kwh` | Consommation Ã©lectrique |
-| `quartier` | CatÃ©gorie issue de `Acorn_grouped` |
+| `ts` | Date et heure du relevé |
+| `kwh` | Consommation électrique |
+| `quartier` | Catégorie issue de `Acorn_grouped` |
 
 Exemple de structure :
 
@@ -119,7 +119,7 @@ Le producteur se trouve dans :
 
 `producer/producteur.py`
 
-Il lit progressivement le fichier `dataset_sample.csv` par blocs de 10 000 lignes par dÃ©faut.
+Il lit progressivement le fichier `dataset_sample.csv` par blocs de 10 000 lignes par défaut.
 
 Chaque message contient :
 
@@ -128,34 +128,34 @@ Chaque message contient :
 - `kwh`
 - `quartier`
 
-La clÃ© Kafka utilisÃ©e est `household_id`, afin que les relevÃ©s d'un mÃªme foyer soient dirigÃ©s vers la mÃªme partition.
+La clé Kafka utilisée est `household_id`, afin que les relevés d'un même foyer soient dirigés vers la même partition.
 
 Configuration du producteur :
 
-| ParamÃ¨tre | Valeur |
+| Paramètre | Valeur |
 |---|---|
 | Broker Docker | `kafka:9092` |
 | Topic | `releves_compteurs` |
 | Nombre de partitions | 3 |
-| ClÃ© Kafka | `household_id` |
+| Clé Kafka | `household_id` |
 | `acks` | `all` |
 | `retries` | 5 |
 | Taille des blocs | 10 000 lignes |
 
-Le producteur gÃ¨re Ã©galement :
+Le producteur gère également :
 
 - La validation des colonnes.
-- La conversion des types de donnÃ©es.
+- La conversion des types de données.
 - Le comptage des lignes invalides.
-- La vÃ©rification du tri chronologique entre les blocs.
+- La vérification du tri chronologique entre les blocs.
 - La confirmation des envois Kafka.
-- Le calcul du dÃ©bit moyen et de la durÃ©e d'ingestion.
+- Le calcul du débit moyen et de la durée d'ingestion.
 
 ### 2.5 Lancement de l'ingestion Kafka
 
 Depuis la racine du projet :
 
-DÃ©marrer Kafka :
+Démarrer Kafka :
 
 ```powershell
 docker compose up -d kafka
@@ -167,7 +167,7 @@ Construire l'image du producteur :
 docker compose build producer
 ```
 
-VÃ©rifier que le fichier CSV est accessible dans le conteneur :
+Vérifier que le fichier CSV est accessible dans le conteneur :
 
 ```powershell
 docker compose run --rm --no-deps producer ls -lh /data/dataset_sample.csv
@@ -181,12 +181,12 @@ docker compose run --rm producer
 
 Le producteur affiche un bilan contenant :
 
-- Le nombre de messages envoyÃ©s.
-- Le nombre de lignes invalides ignorÃ©es.
-- La durÃ©e totale.
-- Le dÃ©bit moyen en messages par seconde.
+- Le nombre de messages envoyés.
+- Le nombre de lignes invalides ignorées.
+- La durée totale.
+- Le débit moyen en messages par seconde.
 
-### 2.6 VÃ©rification du topic Kafka
+### 2.6 Vérification du topic Kafka
 
 Lister les topics :
 
@@ -200,18 +200,18 @@ Afficher les informations du topic :
 docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe --topic releves_compteurs
 ```
 
-VÃ©rifier les offsets :
+Vérifier les offsets :
 
 ```powershell
 docker compose exec kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic releves_compteurs
 ```
 
-Les offsets reprÃ©sentent les positions des messages dans les partitions. Pour connaÃ®tre prÃ©cisÃ©ment le nombre de messages d'une exÃ©cution particuliÃ¨re, comparer les offsets avant et aprÃ¨s cette exÃ©cution.
+Les offsets représentent les positions des messages dans les partitions. Pour connaître précisément le nombre de messages d'une exécution particulière, comparer les offsets avant et après cette exécution.
 
-## 3. Parcours d'une donnÃ©e
+## 3. Parcours d'une donnée
 
-1. `scripts/make_sample.py` prÃ©pare le fichier `data/dataset_sample.csv`.
-2. `producer` lit les relevÃ©s et les envoie au topic Kafka `releves_compteurs`.
+1. `scripts/make_sample.py` prépare le fichier `data/dataset_sample.csv`.
+2. `producer` lit les relevés et les envoie au topic Kafka `releves_compteurs`.
 3. `bronze-stream` (Spark Streaming) copie les messages bruts dans `s3a://bronze/releves/`.
 4. Airflow (`conso_quotidien`) lance les traitements :
    - `bronze_to_silver`
@@ -219,28 +219,28 @@ Les offsets reprÃ©sentent les positions des messages dans les partitions. Pour
    - `silver_to_gold`
    - `kmeans_profils`
    - `gbt_prevision`
-5. Les rÃ©sultats Gold, les profils et les prÃ©visions sont copiÃ©s dans PostgreSQL (`conso`) et affichÃ©s dans Superset.
+5. Les résultats Gold, les profils et les prévisions sont copiés dans PostgreSQL (`conso`) et affichés dans Superset.
 
 Lancer le DAG manuellement :
 
-Airflow â†’ `conso_quotidien` â†’ Trigger DAG.
+Airflow → `conso_quotidien` → Trigger DAG.
 
-Pour une dÃ©monstration complÃ¨te, attendre la fin du producteur :
+Pour une démonstration complète, attendre la fin du producteur :
 
 ```powershell
 docker compose logs producer
 ```
 
-Puis dÃ©clencher le DAG Airflow.
+Puis déclencher le DAG Airflow.
 
-## 4. Ã‰quipe
+## 4. Équipe
 
-| RÃ´le | ResponsabilitÃ© | Dossiers |
+| Rôle | Responsabilité | Dossiers |
 |---|---|---|
 | E1 | Sources et ingestion Kafka | `producer/`, `data/`, `scripts/` |
 | E2 | Data Lake et Lakehouse Hudi | `spark/jobs/kafka_to_bronze.py`, `bronze_to_silver.py`, `quality_check.py` |
 | E3 | Traitements Spark et Machine Learning | `spark/`, `silver_to_gold.py`, `kmeans_profils.py`, `gbt_prevision.py` |
-| E4 | Airflow, dashboard et intÃ©gration Docker | `airflow/`, `superset/`, `sql/`, `docker-compose.yml` |
+| E4 | Airflow, dashboard et intégration Docker | `airflow/`, `superset/`, `sql/`, `docker-compose.yml` |
 
 ## 5. Interfaces entre couches
 
@@ -267,44 +267,44 @@ Emplacement Gold :
 
 `s3a://gold/conso_foyer_jour`
 
-Les interfaces entre les couches doivent respecter le contrat de donnÃ©es dÃ©fini par l'Ã©quipe.
+Les interfaces entre les couches doivent respecter le contrat de données défini par l'équipe.
 
-## 6. Structure du dÃ©pÃ´t
+## 6. Structure du dépôt
 
 ```text
 PowerForecast-BigData/
-â”‚
-â”œâ”€â”€ data/
-â”‚   â”œâ”€â”€ Small LCL Data/
-â”‚   â”œâ”€â”€ informations_households.csv
-â”‚   â””â”€â”€ dataset_sample.csv
-â”‚
-â”œâ”€â”€ scripts/
-â”‚   â””â”€â”€ make_sample.py
-â”‚
-â”œâ”€â”€ producer/
-â”‚   â”œâ”€â”€ Dockerfile
-â”‚   â”œâ”€â”€ requirements.txt
-â”‚   â””â”€â”€ producteur.py
-â”‚
-â”œâ”€â”€ spark/
-â”‚   â”œâ”€â”€ Dockerfile
-â”‚   â””â”€â”€ jobs/
-â”‚
-â”œâ”€â”€ airflow/
-â”œâ”€â”€ superset/
-â”œâ”€â”€ sql/
-â”œâ”€â”€ docs/
-â”‚   â””â”€â”€ contrat_de_donnees.md
-â”‚
-â”œâ”€â”€ docker-compose.yml
-â”œâ”€â”€ .env.example
-â””â”€â”€ README.md
+│
+├── data/
+│   ├── Small LCL Data/
+│   ├── informations_households.csv
+│   └── dataset_sample.csv
+│
+├── scripts/
+│   └── make_sample.py
+│
+├── producer/
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── producteur.py
+│
+├── spark/
+│   ├── Dockerfile
+│   └── jobs/
+│
+├── airflow/
+├── superset/
+├── sql/
+├── docs/
+│   └── contrat_de_donnees.md
+│
+├── docker-compose.yml
+├── .env.example
+└── README.md
 ```
 
 ## 7. Commandes utiles
 
-DÃ©marrer certains services :
+Démarrer certains services :
 
 ```powershell
 docker compose up -d kafka minio
@@ -328,25 +328,25 @@ Suivre les logs du Producer :
 docker compose logs producer
 ```
 
-ArrÃªter les conteneurs :
+Arrêter les conteneurs :
 
 ```powershell
 docker compose down
 ```
 
-ArrÃªter les conteneurs et supprimer les volumes :
+Arrêter les conteneurs et supprimer les volumes :
 
 ```powershell
 docker compose down -v
 ```
 
-Attention : `docker compose down -v` supprime les volumes associÃ©s et peut entraÃ®ner la perte des donnÃ©es persistÃ©es.
+Attention : `docker compose down -v` supprime les volumes associés et peut entraîner la perte des données persistées.
 
-## 8. ProblÃ¨mes frÃ©quents
+## 8. Problèmes fréquents
 
-- **Code 137** : mÃ©moire insuffisante. Augmenter la RAM allouÃ©e Ã  Docker.
+- **Code 137** : mémoire insuffisante. Augmenter la RAM allouée à Docker.
 - **Connection refused Kafka** : utiliser `kafka:9092` depuis les conteneurs et `localhost:29092` depuis le PC.
-- **ClassNotFoundException** : vÃ©rifier les versions des JAR dans `spark/download_jars.sh`.
-- **ProblÃ¨me de port** : vÃ©rifier les ports dÃ©jÃ  utilisÃ©s sur le PC et les variables correspondantes dans `.env`.
-- **Fichier CSV introuvable dans le Producer** : vÃ©rifier que `data/dataset_sample.csv` existe et que le volume `./data:/data:ro` est correctement configurÃ©.
-- **Colonnes manquantes** : vÃ©rifier les noms des colonnes dans le CSV prÃ©parÃ© et le contrat de donnÃ©es.
+- **ClassNotFoundException** : vérifier les versions des JAR dans `spark/download_jars.sh`.
+- **Problème de port** : vérifier les ports déjà utilisés sur le PC et les variables correspondantes dans `.env`.
+- **Fichier CSV introuvable dans le Producer** : vérifier que `data/dataset_sample.csv` existe et que le volume `./data:/data:ro` est correctement configuré.
+- **Colonnes manquantes** : vérifier les noms des colonnes dans le CSV préparé et le contrat de données.
