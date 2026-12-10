@@ -61,21 +61,26 @@ Sur le jeu de test (60 foyers, 60 jours) : `Gold écrit : 3600 lignes`, 48 relev
 ## Job `kmeans_profils.py`
 
 Lit la table Silver et décrit chaque foyer par sa courbe moyenne sur 24 heures, ramenée à des parts de sa
-consommation journalière (on compare la forme, pas le volume). KMeans regroupe ensuite les foyers en `KMEANS_K`
-profils (4 par défaut) ; le score silhouette est affiché pour k de 2 à 7. Les profils sont numérotés par heure
-de pic croissante. Écrit `profils_foyers` (profil de chaque foyer) et `profils_courbes` (courbe en kWh de chaque
+consommation journalière (on compare la forme, pas le volume). Les foyers à moins de 0,1 kWh/jour (compteur
+quasi inactif) sont exclus et n'ont pas de profil ; le job affiche leur nombre. KMeans regroupe ensuite les foyers
+en `KMEANS_K` profils (4 par défaut). Pour chaque k, `NB_GRAINES` initialisations (graines 42, 43, ...) sont
+essayées et la meilleure silhouette est gardée ; le score est affiché pour k de 2 à 7. Les foyers sont triés par
+identifiant avant l'entraînement : deux exécutions sur les mêmes données donnent le même résultat. Les profils sont
+numérotés par heure de pic croissante. Écrit `profils_foyers` (profil de chaque foyer) et `profils_courbes` (courbe en kWh de chaque
 profil), et ajoute le score silhouette dans `metriques_modeles`. S'arrête en erreur si Silver est introuvable
 ou vide, ou s'il y a moins de foyers que de profils.
 
 ```powershell
-docker compose exec -e SILVER_PATH=s3a://silver/releves_factice spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /jobs/kmeans_profils.py
+docker compose exec -e SILVER_PATH=s3a://silver/releves_factice -e KMEANS_K=4 spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /jobs/kmeans_profils.py
 ```
 
 ```bash
-MSYS_NO_PATHCONV=1 docker compose exec -e SILVER_PATH=s3a://silver/releves_factice spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /jobs/kmeans_profils.py
+MSYS_NO_PATHCONV=1 docker compose exec -e SILVER_PATH=s3a://silver/releves_factice -e KMEANS_K=4 spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 /jobs/kmeans_profils.py
 ```
 
-Sur le jeu de test : meilleur score silhouette à k=4 (environ 0,98), 4 profils de 15 foyers.
+Sur le jeu factice (4 types de foyers) : meilleur score à k=4 (environ 0,98), d'où `KMEANS_K=4` ci-dessus.
+Sur les données réelles (199 foyers retenus sur 200) : meilleure silhouette entre k=3 et k=5 à k=4 (0,339,
+contre 0,331 pour k=3), d'où la valeur par défaut. k=2 (0,84) est écarté : deux groupes sont trop grossiers pour décrire des profils.
 
 ## Job `gbt_prevision.py`
 
@@ -107,6 +112,7 @@ Sur le jeu de test : 480 lignes (60 foyers × 7 jours + 60 pour le lendemain), G
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | accès PostgreSQL (JDBC) | `postgres` / `postgres` |
 | `KAFKA_TOPIC` | topic des relevés | `releves_compteurs` |
 | `KMEANS_K` | nombre de profils de `kmeans_profils.py` | `4` |
+| `NB_GRAINES` | initialisations essayées par k dans `kmeans_profils.py` | `10` |
 | `TEST_DAYS` | nombre de derniers jours en test dans `gbt_prevision.py` | `7` |
 
 Les identifiants viennent du `.env`. `SILVER_PATH` et `GOLD_PATH` ne servent que pour les tests.
