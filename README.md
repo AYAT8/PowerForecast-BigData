@@ -233,6 +233,23 @@ docker compose logs producer
 
 Puis déclencher le DAG Airflow.
 
+### 3.1 Lancer le DAG
+
+1. Ouvrir http://localhost:8081 et se connecter avec `AIRFLOW_ADMIN_USER` / `AIRFLOW_ADMIN_PASSWORD` du `.env`.
+2. Ouvrir `conso_quotidien`, puis **Trigger DAG** (bouton ▶). Le formulaire propose le paramètre `date_donnees`.
+3. Garder `2012-12-31` (dernier jour des données) ou saisir un autre jour de 2012, puis **Trigger**.
+
+`date_donnees` est passé avec `--date` à `silver_to_gold`, `kmeans_profils` et `gbt_prevision` : le Gold de ce jour
+est recalculé, KMeans n'utilise que les relevés jusqu'à ce jour, et GBT prévoit le lendemain. `bronze_to_silver` et
+`quality_check` traitent tout ce qui est arrivé dans Bronze. Les données datant de 2012, la date du jour d'Airflow
+(`{{ ds }}`) ne trouverait rien ; avec des données continues, on pourrait l'utiliser à la place.
+
+En ligne de commande :
+
+```bash
+MSYS_NO_PATHCONV=1 docker compose exec airflow airflow dags trigger conso_quotidien --conf '{"date_donnees": "2012-12-31"}'
+```
+
 ## 4. Équipe
 
 | Rôle | Responsabilité | Dossiers |
