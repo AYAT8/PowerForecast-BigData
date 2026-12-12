@@ -1,7 +1,7 @@
 
 # Prévision de la consommation électrique
 
-Projet Big Data (module Big Data, filière ADIA) : **Sources → Kafka → Data Lake Bronze → Lakehouse Hudi Silver/Gold → Spark → Dashboard Superset**, orchestré par **Airflow** et déployé avec **Docker Compose**.
+Projet Big Data (module Big Data, filière ADIA) : **Sources → Kafka → Data Lake Bronze → Silver → Gold → Dashboard Superset**, traité par **Spark**, orchestré par **Airflow** et déployé avec **Docker Compose**. La Silver est une table Hudi, le Gold est en Parquet (voir `docs/architecture.md`).
 
 Objectifs :
 - Prévoir la consommation électrique avec GBTRegressor.
@@ -9,11 +9,50 @@ Objectifs :
 
 ## 1. Lancer toute la plateforme
 
+**1. Préparer les données** (non versionnées). Placer dans `data/` :
+
+- le dossier `Small LCL Data/`, contenu dans `Partitioned LCL Data.zip` (environ 760 Mo) du
+  [London Datastore](https://data.london.gov.uk/dataset/smartmeter-energy-use-data-in-london-households) ;
+- le fichier `informations_households.csv` du jeu
+  [Smart meters in London](https://www.kaggle.com/datasets/jeanmidev/smart-meters-in-london) (Kaggle).
+
+Puis générer `data/dataset_sample.csv` (Python avec `pandas`) :
+
+```bash
+python scripts/make_sample.py --n 200 --seed 42
+```
+
+**2. Démarrer les services**
+
 ```bash
 cp .env.example .env
 docker compose up -d --build
 docker compose ps
 ```
+
+Sous Windows, si la construction s'arrête sur « additional privileges requested », définir d'abord cette variable
+dans le même terminal, puis relancer la commande :
+
+```powershell
+$env:BUILDX_BAKE_ENTITLEMENTS_FS = "0"
+```
+
+**3. Attendre la fin du producteur** : « INGESTION TERMINÉE » dans `docker compose logs producer`
+(environ 30 minutes pour 872 197 relevés à 500 messages par seconde).
+
+**4. Activer le DAG.** Il est en pause par défaut : dans Airflow (http://localhost:8081), activer l'interrupteur à gauche de `conso_quotidien`.
+Une première exécution démarre aussitôt avec la date `2012-12-31` (environ 25 minutes).
+Pour le relancer ensuite, voir la partie 3.1.
+
+**5. Importer le dashboard**, une seule fois, quand le DAG est terminé :
+
+```powershell
+docker compose cp superset/dashboard_consommation.zip superset:/tmp/dashboard.zip
+docker compose cp superset/creer_dashboard.py superset:/tmp/creer_dashboard.py
+docker compose exec superset python /tmp/creer_dashboard.py importer /tmp/dashboard.zip
+```
+
+Sous Git Bash, préfixer la dernière commande par `MSYS_NO_PATHCONV=1`.
 
 Prévoir au moins **8 Go de RAM** alloués à Docker.
 
@@ -239,9 +278,10 @@ Puis déclencher le DAG Airflow.
 2. Ouvrir `conso_quotidien`, puis **Trigger DAG** (bouton ▶). Le formulaire propose le paramètre `date_donnees`.
 3. Garder `2012-12-31` (dernier jour des données) ou saisir un autre jour de 2012, puis **Trigger**.
 
-`date_donnees` est passé avec `--date` à `silver_to_gold`, `kmeans_profils` et `gbt_prevision` : le Gold de ce jour
-est recalculé, KMeans n'utilise que les relevés jusqu'à ce jour, et GBT prévoit le lendemain. `bronze_to_silver` et
-`quality_check` traitent tout ce qui est arrivé dans Bronze. Les données datant de 2012, la date du jour d'Airflow
+`date_donnees` est passé avec `--date` à `kmeans_profils` et `gbt_prevision` : KMeans n'utilise que les relevés
+jusqu'à ce jour, et GBT prévoit le lendemain. `bronze_to_silver` traite les nouveaux relevés de Bronze, `quality_check`
+contrôle toute la Silver, et `silver_to_gold` reconstruit tout le Gold : GBT dispose ainsi de l'historique dès le
+premier lancement. Les données datant de 2012, la date du jour d'Airflow
 (`{{ ds }}`) ne trouverait rien ; avec des données continues, on pourrait l'utiliser à la place.
 
 En ligne de commande :
