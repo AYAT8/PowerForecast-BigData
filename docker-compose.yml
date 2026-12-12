@@ -140,6 +140,13 @@ services:
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./spark/jobs:/jobs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/health >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+    restart: unless-stopped         # le serveur web s'arrête si le démarrage est trop lent
 
   superset:
     build: ./superset

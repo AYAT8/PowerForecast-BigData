@@ -19,12 +19,13 @@ with DAG(
     max_active_runs=1,    # une exécution à la fois : le worker Spark n'a que 4 cœurs
     default_args={"retries": 1, "retry_delay": timedelta(minutes=2)},
     params={"date_donnees": Param("2012-12-31", type="string", format="date",
-                                  description="Jour traité par les jobs Gold, KMeans et GBT")},
+                                  description="Dernier jour connu pour KMeans et GBT")},
     tags=["conso-electrique"],
 ) as dag:
     silver = BashOperator(task_id="bronze_vers_silver", bash_command=SUBMIT + "bronze_to_silver.py")
     controle = BashOperator(task_id="controle_qualite", bash_command=SUBMIT + "quality_check.py")
-    gold = BashOperator(task_id="agregats_gold", bash_command=SUBMIT + "silver_to_gold.py" + DATE)
+    # Gold reconstruit en entier (sans --date) : au premier lancement, GBT a besoin de tout l'historique
+    gold = BashOperator(task_id="agregats_gold", bash_command=SUBMIT + "silver_to_gold.py")
     kmeans = BashOperator(task_id="profils_kmeans", bash_command=SUBMIT + "kmeans_profils.py" + DATE)
     prevision = BashOperator(task_id="prevision_gbt", bash_command=SUBMIT + "gbt_prevision.py" + DATE)
 
